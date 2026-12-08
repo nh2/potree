@@ -696,7 +696,15 @@ float getPointSize(){
 	pointSize = max(minSize, pointSize);
 	pointSize = min(maxSize, pointSize);
 	
-	vRadius = pointSize / projFactor;
+	// World-space radius of the splat.
+	// For orthographic cameras, projFactor is meaningless
+	// (orthographic cameras have no fov, so it is NaN),
+	// and pixels map to world units via the frustum width.
+	if(uUseOrthographicCamera){
+		vRadius = pointSize * uOrthoWidth / uScreenWidth;
+	}else{
+		vRadius = pointSize / projFactor;
+	}
 
 	return pointSize;
 }
@@ -888,11 +896,21 @@ void main() {
 
 
 	#if defined hq_depth_pass
-		float originalDepth = gl_Position.w;
-		float adjustedDepth = originalDepth + 2.0 * vRadius;
-		float adjust = adjustedDepth / originalDepth;
+		// Push the point away from the camera by 2 * vRadius,
+		// so that the attribute pass blends all splats near the front surface.
+		if(uUseOrthographicCamera){
+			// All view rays are parallel to the view-space Z axis.
+			// (Scaling mvPosition like in the perspective case would also move
+			// the point sideways, because gl_Position.w is always 1 here.)
+			mvPosition.z -= 2.0 * vRadius;
+		}else{
+			// Move along the view ray through the camera center.
+			float originalDepth = gl_Position.w;
+			float adjustedDepth = originalDepth + 2.0 * vRadius;
+			float adjust = adjustedDepth / originalDepth;
 
-		mvPosition.xyz = mvPosition.xyz * adjust;
+			mvPosition.xyz = mvPosition.xyz * adjust;
+		}
 		gl_Position = projectionMatrix * mvPosition;
 	#endif
 
